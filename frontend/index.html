@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Iris Classifier</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: #f0f4f8;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+    }
+
+    .card {
+      background: white;
+      border-radius: 12px;
+      padding: 2rem;
+      width: 100%;
+      max-width: 420px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+    }
+
+    h1 {
+      font-size: 1.4rem;
+      color: #1a202c;
+      margin-bottom: 0.25rem;
+    }
+
+    p.subtitle {
+      font-size: 0.85rem;
+      color: #718096;
+      margin-bottom: 1.5rem;
+    }
+
+    .field {
+      margin-bottom: 1rem;
+    }
+
+    label {
+      display: block;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: #4a5568;
+      margin-bottom: 0.3rem;
+    }
+
+    input[type="number"] {
+      width: 100%;
+      padding: 0.5rem 0.75rem;
+      border: 1px solid #cbd5e0;
+      border-radius: 6px;
+      font-size: 1rem;
+      transition: border-color 0.2s;
+    }
+
+    input[type="number"]:focus {
+      outline: none;
+      border-color: #667eea;
+    }
+
+    button {
+      width: 100%;
+      padding: 0.75rem;
+      background: #667eea;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      margin-top: 0.5rem;
+      transition: background 0.2s;
+    }
+
+    button:hover { background: #5a67d8; }
+    button:disabled { background: #a0aec0; cursor: not-allowed; }
+
+    #result {
+      margin-top: 1.5rem;
+      display: none;
+    }
+
+    .result-class {
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: #2d3748;
+      margin-bottom: 0.75rem;
+    }
+
+    .bar-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.8rem;
+      color: #4a5568;
+      margin-bottom: 0.2rem;
+    }
+
+    .bar-bg {
+      background: #e2e8f0;
+      border-radius: 999px;
+      height: 10px;
+      margin-bottom: 0.6rem;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: #667eea;
+      transition: width 0.5s ease;
+    }
+
+    .error {
+      color: #e53e3e;
+      font-size: 0.85rem;
+      margin-top: 0.75rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Iris Classifier</h1>
+    <p class="subtitle">Informe as medidas da flor para classificação</p>
+
+    <div class="field">
+      <label>Sepal Length (cm)</label>
+      <input type="number" id="sepal_length" step="0.1" min="0" placeholder="ex: 5.1" />
+    </div>
+    <div class="field">
+      <label>Sepal Width (cm)</label>
+      <input type="number" id="sepal_width" step="0.1" min="0" placeholder="ex: 3.5" />
+    </div>
+    <div class="field">
+      <label>Petal Length (cm)</label>
+      <input type="number" id="petal_length" step="0.1" min="0" placeholder="ex: 1.4" />
+    </div>
+    <div class="field">
+      <label>Petal Width (cm)</label>
+      <input type="number" id="petal_width" step="0.1" min="0" placeholder="ex: 0.2" />
+    </div>
+
+    <button id="btn" onclick="predict()">Classificar</button>
+
+    <div id="result"></div>
+    <div id="error" class="error"></div>
+  </div>
+
+  <script>
+    async function predict() {
+      const fields = ["sepal_length", "sepal_width", "petal_length", "petal_width"];
+      const values = fields.map(f => parseFloat(document.getElementById(f).value));
+
+      document.getElementById("error").textContent = "";
+      document.getElementById("result").style.display = "none";
+
+      if (values.some(isNaN)) {
+        document.getElementById("error").textContent = "Preencha todos os campos antes de classificar.";
+        return;
+      }
+
+      const btn = document.getElementById("btn");
+      btn.disabled = true;
+      btn.textContent = "Classificando...";
+
+      try {
+        const response = await fetch("http://localhost:8000/predict", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sepal_length: values[0],
+            sepal_width:  values[1],
+            petal_length: values[2],
+            petal_width:  values[3],
+          }),
+        });
+
+        if (!response.ok) throw new Error("Erro na API");
+
+        const data = await response.json();
+        renderResult(data);
+      } catch (err) {
+        document.getElementById("error").textContent =
+          "Não foi possível conectar ao backend. Certifique-se de que o servidor está rodando.";
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Classificar";
+      }
+    }
+
+    function renderResult(data) {
+      const resultDiv = document.getElementById("result");
+      const probs = data.probabilities;
+
+      let barsHTML = Object.entries(probs)
+        .map(([name, prob]) => `
+          <div class="bar-label">
+            <span>${name}</span>
+            <span>${(prob * 100).toFixed(1)}%</span>
+          </div>
+          <div class="bar-bg">
+            <div class="bar-fill" style="width: ${(prob * 100).toFixed(1)}%"></div>
+          </div>
+        `).join("");
+
+      resultDiv.innerHTML = `
+        <div class="result-class">Predição: ${data.predicted_class}</div>
+        ${barsHTML}
+      `;
+      resultDiv.style.display = "block";
+    }
+  </script>
+</body>
+</html>
